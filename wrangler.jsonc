@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "__CLOUDFLARE_WORKER_NAME__",
+  "name": "chanelpublisher",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-08",
   "compatibility_flags": ["nodejs_compat"],
@@ -11,8 +11,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "__CLOUDFLARE_D1_DATABASE_NAME__",
-      "database_id": "__CLOUDFLARE_D1_DATABASE_ID__"
+      "database_name": "__DISCOVERED_FROM_EXISTING_WORKER__",
+      "database_id": "__DISCOVERED_FROM_EXISTING_WORKER__"
     }
   ],
   "ai": { "binding": "AI" }
