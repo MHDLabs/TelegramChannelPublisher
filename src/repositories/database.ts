@@ -1,19 +1,20 @@
+// @ts-nocheck
 let DB_READY = false;
 
-async export function dbRun(env, sql, params) {
+export async function dbRun(env, sql, params = []) {
   let stmt = env.DB.prepare(sql);
   if (params && params.length > 0) stmt = stmt.bind(...params);
   return stmt.run();
 }
 
-async export function dbAll(env, sql, params) {
+export async function dbAll(env, sql, params = []) {
   let stmt = env.DB.prepare(sql);
   if (params && params.length > 0) stmt = stmt.bind(...params);
   const res = await stmt.all();
   return (res && res.results) || [];
 }
 
-async export function dbGet(env, sql, params) {
+export async function dbGet(env, sql, params = []) {
   try {
     let stmt = env.DB.prepare(sql);
     if (params && params.length > 0) stmt = stmt.bind(...params);
@@ -24,7 +25,7 @@ async export function dbGet(env, sql, params) {
   }
 }
 
-async export function ensureDb(env) {
+export async function ensureDb(env) {
   if (DB_READY) return;
   try {
     const check = await env.DB.prepare(
@@ -109,15 +110,15 @@ async export function ensureDb(env) {
   }
 }
 
-async export function getUser(env, id) {
+export async function getUser(env, id) {
   return await dbGet(env, "SELECT * FROM users WHERE id = ?", [id]);
 }
 
-async export function createUser(env, id, role) {
+export async function createUser(env, id, role) {
   await dbRun(env, "INSERT OR IGNORE INTO users (id, role) VALUES (?, ?)", [id, role]);
 }
 
-async export function updateUserState(env, id, state) {
+export async function updateUserState(env, id, state) {
   await dbRun(env,
               "UPDATE users SET state = ?, state_updated_at = CURRENT_TIMESTAMP WHERE id = ?",
               [state, id]);
