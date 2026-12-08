@@ -1,9 +1,8 @@
 node_modules/
 .wrangler/
-.wrangler-check/
+.dev.vars
 .env
 .env.*
-.dev.vars
+coverage/
 dist/
 *.log
-.DS_Store

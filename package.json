@@ -1,0 +1,19 @@
+{
+  "name": "telegram-channel-publisher",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "config:render": "node scripts/render-wrangler-config.mjs",
+    "dev": "npm run config:render && wrangler dev --config .wrangler/generated.jsonc",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "check": "npm run typecheck && npm test",
+    "deploy": "npm run config:render && wrangler deploy --config .wrangler/generated.jsonc"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261207.1",
+    "typescript": "7.0.2",
+    "wrangler": "4.171.0"
+  }
+}

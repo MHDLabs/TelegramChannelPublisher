@@ -1,181 +1,80 @@
 # Telegram Channel Publisher
 
-> A lightweight Telegram channel publishing bot built with Cloudflare Workers.
+Cloudflare Workers + D1 Telegram publishing bot.
 
-## فارسی 🇮🇷
+## Features
+- Text and media publishing, albums, previews, caption edits and draft cancellation
+- Multi-channel publishing, per-user channels and owner-wide publishing
+- AI hashtags, signatures, statistics and owner administration
+- Telegram Rich Messages articles with \`#article\`, RTL/LTR and \`tg://\` media references
+- Scheduled publishing with Cron Triggers, \`/schedule\` and \`/unschedule\`
+- Telegram webhook secret-token verification when configured
+- GitHub Actions CI and deployment to an explicitly configured existing Worker
 
-**Telegram Channel Publisher** یک ربات سبک برای مدیریت و انتشار محتوا در کانال‌های تلگرام است که با **Cloudflare Workers** ساخته شده است.
+## Layout
+\`\`\`text
+src/
+├── handlers/
+├── repositories/
+├── services/
+├── telegram/
+├── utils/
+├── constants.ts
+├── types.ts
+└── index.ts
+migrations/
+scripts/
+tests/
+.github/workflows/
+\`\`\`
 
-نسخه `v2.0` نسخه ارتقایافته پروژه است و همچنان معماری **تک‌فایلی** خود را حفظ می‌کند. تمرکز این نسخه روی بهبود فرایند انتشار، پیش‌نویس‌ها، مدیریت کپشن و هشتگ و امکانات مدیریتی ربات است.
+## Existing Cloudflare resources
+Keep these configured on the existing Worker: \`BOT_TOKEN\`, \`SECRET_TOKEN\`, \`OWNER_ID\`, D1 binding \`DB\`, Workers AI binding \`AI\`.
 
-### ✨ امکانات
+After setting \`SECRET_TOKEN\`, register the Telegram webhook again with the same value so Telegram sends \`X-Telegram-Bot-Api-Secret-Token\`. Until set, the Worker accepts webhook requests for backward compatibility and logs a warning; authentication is not active.
 
-#### 📤 انتشار محتوا
+## GitHub Actions
+Repository **Secrets**:
+- \`CLOUDFLARE_API_TOKEN\`: External CI/CD token scoped to this Worker only
+- \`CLOUDFLARE_ACCOUNT_ID\`: Cloudflare account ID
 
-* انتشار متن و رسانه در کانال‌ها
-* پشتیبانی از عکس، ویدیو، فایل، صدا، ویس و انیمیشن
-* پشتیبانی از آلبوم‌های رسانه‌ای
-* پیش‌نمایش قبل از انتشار
-* ویرایش کپشن با Reply به پیام پیش‌نمایش
-* لغو انتشار قبل از ارسال
-* ثبت وضعیت انتشار و تعداد موفق/ناموفق
+Repository **Variables**:
+- \`CLOUDFLARE_WORKER_NAME\`: exact existing Worker name
+- \`CLOUDFLARE_D1_DATABASE_NAME\`: exact existing D1 database name
+- \`CLOUDFLARE_D1_DATABASE_ID\`: exact existing D1 database ID
 
-#### 📝 کپشن و هشتگ
+Do not guess these values. The workflow fails before deployment if any target identifier or credential is missing. Keep existing domain/route associations configured in Cloudflare; this workflow updates Worker code and bindings, not zone routing rules.
 
-* پاک‌سازی خودکار کپشن
-* حالت کپشن **خودکار / دستی**
-* حالت هشتگ **خودکار / دستی**
-* تولید هشتگ با Cloudflare Workers AI
-* تولید مجدد هشتگ
-* حذف هشتگ‌ها
-* افزودن امضای شخصی به پست‌ها
+The token remains in GitHub Secrets. D1's additive runtime migration uses the existing DB binding, so the CI token does not need direct D1 permissions.
 
-#### 📡 مدیریت کانال
+- Pull requests: checks only
+- Push to \`main\`: deploy after successful checks
+- Manual deploy: requires \`deploy_production=true\`
+- Production deploys are serialized
 
-* افزودن کانال با فوروارد کردن پیام
-* مشاهده کانال‌های کاربر
-* حذف کانال
-* انتشار در تمام کانال‌های فعال کاربر
-* قابلیت **پست سراسری** برای مالک ربات
+## Local development
+\`\`\`bash
+export CLOUDFLARE_WORKER_NAME="your-existing-worker"
+export CLOUDFLARE_D1_DATABASE_NAME="your-existing-database"
+export CLOUDFLARE_D1_DATABASE_ID="your-d1-id"
+npm install
+npm run check
+npm run dev
+\`\`\`
+Use a local \`.dev.vars\` file for Worker secrets; never commit it.
 
-#### 👑 مدیریت کاربران
+## Rich articles
+Send an HTML message beginning with \`#article\`. Use \`#rtl\` or \`#ltr\` immediately after \`#article\` to override direction detection. Previously uploaded Telegram media can be referenced with \`tg://photo?id=...\`, \`tg://video?id=...\`, \`tg://audio?id=...\` or \`tg://document?id=...\`.
 
-* تشخیص مالک ربات با `OWNER_ID`
-* مشاهده کاربران
-* مسدود کردن و رفع مسدودی کاربران
-* ارسال پیام همگانی
-* آمار کاربران و انتشارها
+## Scheduled publishing
+Reply to a draft preview with an ISO 8601 datetime that includes a timezone:
+\`\`\`text
+/schedule 2026-12-09T18:30:00+03:30
+\`\`\`
+Reply with \`/unschedule\` to return the draft to normal state. Times are stored in UTC and Cron checks due drafts every minute.
 
-#### 💾 ذخیره‌سازی
-
-اطلاعات کاربران، کانال‌ها، پیش‌نویس‌ها و پست‌های منتشرشده در **Cloudflare D1** ذخیره می‌شوند.
-
-پیش‌نویس‌های قدیمی نیز به‌صورت خودکار منقضی می‌شوند.
-
-### 🧩 فناوری‌ها
-
-* Cloudflare Workers
-* Cloudflare D1
-* Cloudflare Workers AI
-* Telegram Bot API
-* JavaScript
-
-### ⚙️ متغیرها و Bindingهای موردنیاز
-
-| نام         | نوع                | کاربرد                   |
-| ----------- | ------------------ | ------------------------ |
-| `BOT_TOKEN` | Secret             | توکن ربات تلگرام         |
-| `OWNER_ID`  | Variable/Secret    | شناسه تلگرام مالک ربات   |
-| `DB`        | D1 Binding         | پایگاه‌داده ربات         |
-| `AI`        | Workers AI Binding | تولید هشتگ با هوش مصنوعی |
-
-### 🏗️ معماری
-
-نسخه `v2.0` عمداً **تک‌فایلی** باقی مانده است:
-
-```text
-worker.js
-```
-
-تمام منطق اصلی ربات در همین فایل قرار دارد.
-
-این سادگی بخشی از طراحی پروژه است و توسعه پروژه نیز بر همین پایه ادامه پیدا می‌کند.
-
-### 🚀 وضعیت نسخه
-
-**v2.0 — Stable**
-
-آخرین نسخه پایدار فعلی پروژه.
-
----
-
-## English 🇬🇧
-
-**Telegram Channel Publisher** is a lightweight Telegram bot for managing and publishing content to Telegram channels, built with **Cloudflare Workers**.
-
-Version `v2.0` is an upgraded release that keeps the project's **single-file architecture**. This version focuses on improving publishing, drafts, captions, hashtags, and bot administration.
-
-### ✨ Features
-
-#### 📤 Publishing
-
-* Publish text and media to Telegram channels
-* Support for photos, videos, documents, audio, voice messages, and animations
-* Media album support
-* Preview before publishing
-* Edit captions by replying to the preview message
-* Cancel posts before publishing
-* Track successful and failed publications
-
-#### 📝 Captions & Hashtags
-
-* Automatic caption cleaning
-* **Automatic / manual** caption mode
-* **Automatic / manual** hashtag mode
-* AI-powered hashtag generation using Cloudflare Workers AI
-* Regenerate hashtags
-* Remove hashtags
-* Personal post signatures
-
-#### 📡 Channel Management
-
-* Add channels by forwarding a message from the channel
-* View user's channels
-* Remove channels
-* Publish to all active user channels
-* **Global publishing** for the bot owner
-
-#### 👑 User Management
-
-* Owner identification through `OWNER_ID`
-* User management
-* Ban and unban users
-* Broadcast messages
-* User and publishing statistics
-
-#### 💾 Storage
-
-Users, channels, drafts, and published posts are stored in **Cloudflare D1**.
-
-Old drafts are also automatically expired.
-
-### 🧩 Technology
-
-* Cloudflare Workers
-* Cloudflare D1
-* Cloudflare Workers AI
-* Telegram Bot API
-* JavaScript
-
-### ⚙️ Required Variables & Bindings
-
-| Name        | Type               | Purpose                           |
-| ----------- | ------------------ | --------------------------------- |
-| `BOT_TOKEN` | Secret             | Telegram bot token                |
-| `OWNER_ID`  | Variable/Secret    | Telegram user ID of the bot owner |
-| `DB`        | D1 Binding         | Bot database                      |
-| `AI`        | Workers AI Binding | AI-powered hashtag generation     |
-
-### 🏗️ Architecture
-
-Version `v2.0` intentionally keeps a **single-file architecture**:
-
-```text
-worker.js
-```
-
-The core bot logic lives inside this file.
-
-This simplicity is part of the project's design and development will continue from the same single-file foundation.
-
-### 🚀 Release Status
-
-**v2.0 — Stable**
-
-The current stable release of the project.
-
----
+## Data preservation
+The runtime migration creates a migration ledger and an index on \`drafts(status, scheduled_at)\`. Existing tables and rows are not dropped or rebuilt. Legacy column checks remain in place.
 
 ## License
-
-This project is licensed under the MIT License.
+MIT

@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "__CLOUDFLARE_WORKER_NAME__",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-08",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "keep_vars": true,
+  "observability": { "enabled": true },
+  "triggers": { "crons": ["* * * * *"] },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "__CLOUDFLARE_D1_DATABASE_NAME__",
+      "database_id": "__CLOUDFLARE_D1_DATABASE_ID__"
+    }
+  ],
+  "ai": { "binding": "AI" }
+}
