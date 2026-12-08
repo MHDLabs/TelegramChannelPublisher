@@ -1,10 +1,12 @@
+// @ts-nocheck
+import { STATES } from "../constants.ts";
 import { cleanTextForHashtags, getMainKeyboard, generateHashtags } from "../services/content.ts";
 import { createUser, dbGet, dbRun, getUser, updateUserState } from "../repositories/database.ts";
 import { answerCallbackQuery, sendMessage, tgRequest } from "../telegram/client.ts";
 import { editPreviewMessage, publishDraft } from "../services/publishing.ts";
 import { stripHtml } from "../utils/text.ts";
 
-async export function handleCallback(update, env) {
+export async function handleCallback(update, env) {
   const cb = update.callback_query;
   if (!cb || !cb.from || !cb.message) return;
 
