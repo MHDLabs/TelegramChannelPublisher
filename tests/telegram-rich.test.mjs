@@ -101,3 +101,21 @@ test("rejects malformed, oversized and over-nested rich payloads", () => {
   for (let i = 0; i < 17; i += 1) nested = { type: "blockquote", blocks: [nested] };
   assert.ok(parseTelegramRichMessage({ blocks: [nested] }).error);
 });
+
+test("converts Video.cover PhotoSize to the InputMediaVideo file_id string", () => {
+  const parsed = parseTelegramRichMessage({
+    blocks: [{
+      type: "video",
+      video: {
+        file_id: "video-id",
+        width: 1280,
+        height: 720,
+        duration: 30,
+        cover: { file_id: "cover-id", width: 640, height: 360 }
+      }
+    }]
+  });
+
+  assert.equal(parsed.error, undefined);
+  assert.equal(parsed.blocks[0].video.cover, "cover-id");
+});
