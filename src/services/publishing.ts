@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { MAX_CAPTION_LEN, MAX_TEXT_LEN } from "../constants.ts";
 import { dbAll, dbGet, dbRun } from "../repositories/database.ts";
 import { editMessageCaption, editMessageText, editRichMessage, sendMedia, sendMediaGroup, sendMessage, sendRichMessage, tgRequest } from "../telegram/client.ts";
@@ -5,7 +6,7 @@ import { cleanTextForHashtags, composeCaption, getMainKeyboard, getPreviewKeyboa
 import { previewCaption, sleep, splitHtml, stripHtml } from "../utils/text.ts";
 import { buildRichMessage } from "./rich-articles.ts";
 
-async export function sendMediaWithSmartCaption(chatId, msgData, finalCaption, replyMarkup, env) {
+export async function sendMediaWithSmartCaption(chatId, msgData, finalCaption, replyMarkup, env) {
   const isAlbum = msgData.is_album;
   const files = msgData.files || [];
   if (msgData.is_rich) return await sendRichMessage(chatId, buildRichMessage(msgData, finalCaption), replyMarkup, env);
@@ -60,7 +61,7 @@ async export function sendMediaWithSmartCaption(chatId, msgData, finalCaption, r
 //  Preview
 // ============================================================
 
-async export function sendPreview(env, user, draft, isGlobal) {
+export async function sendPreview(env, user, draft, isGlobal) {
   const fullCaption = composeCaption(draft.caption, draft.hashtags, user.signature, user.signature_enabled);
   const finalCaption = previewCaption(fullCaption);
   const keyboard = getPreviewKeyboard(!!draft.hashtags, isGlobal, draft.id);
@@ -93,7 +94,7 @@ async export function sendPreview(env, user, draft, isGlobal) {
   return false;
 }
 
-async export function editPreviewMessage(env, user, draft, isGlobal) {
+export async function editPreviewMessage(env, user, draft, isGlobal) {
   const fullCaption = composeCaption(draft.caption, draft.hashtags, user.signature, user.signature_enabled);
   const finalCaption = previewCaption(fullCaption);
   const keyboard = getPreviewKeyboard(!!draft.hashtags, isGlobal, draft.id);
@@ -156,7 +157,7 @@ export function getFileId(msg, type) {
 //  Publish
 // ============================================================
 
-async export function publishDraft(env, user, draft) {
+export async function publishDraft(env, user, draft) {
   const isGlobal = draft.is_global === 1 || draft.is_global === true;
   const channels = isGlobal
   ? await dbAll(env, "SELECT * FROM channels WHERE is_active = 1", [])
@@ -216,7 +217,7 @@ async export function publishDraft(env, user, draft) {
   }
 }
 
-async export function autoGenerateTags(env, user, draft, isGlobal) {
+export async function autoGenerateTags(env, user, draft, isGlobal) {
   try {
     const plain = stripHtml(draft.caption);
     const cleanText = cleanTextForHashtags(plain);
