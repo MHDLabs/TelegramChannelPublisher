@@ -9,6 +9,7 @@ interface AlbumJob {
   userId: string;
   draftId: number;
   touchedAt: number;
+  revision: number;
 }
 
 export class AlbumCoordinator {
@@ -35,13 +36,18 @@ export class AlbumCoordinator {
       return new Response("Invalid album job", { status: 400 });
     }
 
-    const job: AlbumJob = {
-      userId: payload.userId,
-      draftId: Number(payload.draftId),
-      touchedAt: Date.now()
-    };
+    const job = await this.state.storage.transaction(async (transaction) => {
+      const previous = await transaction.get<AlbumJob>("job");
+      const next: AlbumJob = {
+        userId: payload.userId,
+        draftId: Number(payload.draftId),
+        touchedAt: Date.now(),
+        revision: (previous?.revision || 0) + 1
+      };
+      await transaction.put("job", next);
+      return next;
+    });
 
-    await this.state.storage.put("job", job);
     await this.state.storage.setAlarm(job.touchedAt + ALBUM_QUIET_PERIOD_MS);
     return Response.json({ ok: true, scheduled: true });
   }
@@ -62,13 +68,13 @@ export class AlbumCoordinator {
       [job.draftId, job.userId]
     );
     if (!draft) {
-      await this.state.storage.deleteAll();
+      await this.finishJob(job);
       return;
     }
 
     const user = await getUser(this.env, job.userId);
     if (!user || user.is_banned) {
-      await this.state.storage.deleteAll();
+      await this.finishJob(job);
       return;
     }
 
@@ -93,6 +99,24 @@ export class AlbumCoordinator {
       }
     }
 
-    await this.state.storage.deleteAll();
+    await this.finishJob(job);
+  }
+
+  private async finishJob(job: AlbumJob): Promise<void> {
+    const pending = await this.state.storage.transaction(async (transaction) => {
+      const current = await transaction.get<AlbumJob>("job");
+      if (!current) return null;
+      if (current.revision !== job.revision) return current;
+      await transaction.delete("job");
+      return null;
+    });
+
+    // A newer album member arrived while preview work was running.
+    // Keep its job and schedule against the newest quiet-period deadline.
+    if (pending) {
+      await this.state.storage.setAlarm(
+        Math.max(Date.now() + 1, pending.touchedAt + ALBUM_QUIET_PERIOD_MS)
+      );
+    }
   }
 }
