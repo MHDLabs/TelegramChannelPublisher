@@ -78,7 +78,7 @@ export function parseRichArticle(rawContent) {
 
 export function buildRichMessage(messageData, appendedHtml = "") {
   const html = [messageData.rich_html, appendedHtml].filter(Boolean).join("\n\n");
-  const richMessage = { html, is_rtl: Boolean(messageData.is_rtl) };
+  const richMessage: any = { html, is_rtl: Boolean(messageData.is_rtl) };
   if (Array.isArray(messageData.rich_media) && messageData.rich_media.length) {
     richMessage.media = messageData.rich_media;
   }
