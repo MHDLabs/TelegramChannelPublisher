@@ -168,7 +168,7 @@ export async function handleMessage(update, env, ctx) {
         return;
       }
       await dbRun(env, "UPDATE users SET signature = ?, signature_enabled = 1 WHERE id = ?",
-                  [formattedSignature, chatId]);
+                  ["__MHD_SIGNATURE_HTML_V1__\n" + formattedSignature, chatId]);
       await sendMessage(chatId, "✅ امضا با حفظ قالب‌بندی و لینک‌ها ذخیره شد.", getMainKeyboard(user.role), env);
     }
     await updateUserState(env, chatId, STATES.IDLE);

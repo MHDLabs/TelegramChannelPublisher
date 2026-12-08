@@ -36,5 +36,12 @@ test("processFormattedText preserves plain text and linkifies URLs", () => {
 });
 test("composeCaption appends formatted signature only below real post content", () => {
   assert.equal(composeCaption("", "", "<b>Signature</b>", true), "");
-  assert.equal(composeCaption("<i>Post</i>", "", "<b>Signature</b>", true), "<i>Post</i>\n\n<b>Signature</b>");
+  assert.equal(composeCaption("<i>Post</i>", "", "__MHD_SIGNATURE_HTML_V1__\n<b>Signature</b>", true), "<i>Post</i>\n\n<b>Signature</b>");
+});
+
+test("composeCaption safely handles signatures saved by older versions", () => {
+  assert.equal(
+    composeCaption("Post", "", "My <signature> https://example.com", true),
+    'Post\\n\\nMy &lt;signature&gt; <a href="https://example.com">https://example.com</a>'
+  );
 });

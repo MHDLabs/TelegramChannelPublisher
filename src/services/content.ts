@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { escapeHtml } from "../utils/text.ts";
+import { escapeAndLinkify, escapeHtml } from "../utils/text.ts";
 
 export function parseDraftMessage(msgStr) {
   if (!msgStr) return { files: [], is_album: false, is_text_only: true };
@@ -64,7 +64,10 @@ export function composeCaption(caption, hashtags, signature, signatureEnabled) {
 
   // امضا فقط زیر محتوای واقعی پست قرار می‌گیرد؛ هیچ‌وقت به‌تنهایی کپشن نمی‌شود.
   if (caption && caption.trim() && signatureEnabled && signature && signature.trim()) {
-    parts.push(signature); // امضا از قبل HTML امن و قالب‌بندی‌شده است.
+    const signatureHtml = signature.startsWith("__MHD_SIGNATURE_HTML_V1__\n")
+      ? signature.slice("__MHD_SIGNATURE_HTML_V1__\n".length)
+      : escapeAndLinkify(signature); // سازگاری با امضاهای ذخیره‌شده در نسخه‌های قبلی.
+    parts.push(signatureHtml);
   }
   return parts.join("\n\n");
 }
