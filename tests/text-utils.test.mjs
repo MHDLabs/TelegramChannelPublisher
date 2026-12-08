@@ -45,3 +45,11 @@ test("composeCaption safely handles signatures saved by older versions", () => {
     'Post\n\nMy &lt;signature&gt; <a href="https://example.com">https://example.com</a>'
   );
 });
+
+
+test("composeCaption adds a signature below an existing Rich post without a separate caption", () => {
+  assert.equal(
+    composeCaption("", "", "__MHD_SIGNATURE_HTML_V1__\n<b>Signature</b>", true, true),
+    "<b>Signature</b>"
+  );
+});

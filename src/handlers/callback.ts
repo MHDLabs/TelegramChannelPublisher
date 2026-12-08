@@ -3,7 +3,7 @@ import { STATES } from "../constants.ts";
 import { cleanTextForHashtags, getMainKeyboard, generateHashtags } from "../services/content.ts";
 import { createUser, dbGet, dbRun, getUser, updateUserState } from "../repositories/database.ts";
 import { answerCallbackQuery, sendMessage, tgRequest } from "../telegram/client.ts";
-import { editPreviewMessage, publishDraft } from "../services/publishing.ts";
+import { deleteDraftPreview, editPreviewMessage, getDraftTextForHashtags, publishDraft } from "../services/publishing.ts";
 import { stripHtml } from "../utils/text.ts";
 
 export async function handleCallback(update, env) {
@@ -84,7 +84,7 @@ export async function handleCallback(update, env) {
 
   if (action === "gen" || action === "regen" || action === "ggen" || action === "gregen") {
     await answerCallbackQuery(cb.id, "✨ در حال تولید هشتگ...", env);
-    const plain = stripHtml(draft.caption || "");
+    const plain = stripHtml(getDraftTextForHashtags(draft));
     const cleanText = cleanTextForHashtags(plain);
     if (cleanText) {
       const tags = await generateHashtags(cleanText, env);
@@ -124,10 +124,7 @@ export async function handleCallback(update, env) {
       await sendMessage(chatId, "⚠️ این پست قبلاً لغو شده است.", null, env);
       return;
     }
-    try {
-      await tgRequest("deleteMessage",
-                      { chat_id: chatId, message_id: cb.message.message_id }, env);
-    } catch (e) { }
+    await deleteDraftPreview(env, chatId, draftRow);
     const cancelMsg = action === "gcancel" ? "❌ پست سراسری لغو شد." : "❌ پست لغو شد.";
     await sendMessage(chatId, cancelMsg, getMainKeyboard(user.role), env);
     return;

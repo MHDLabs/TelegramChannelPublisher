@@ -6,6 +6,7 @@ import { getChatMember, sendMessage, tgRequest } from "../telegram/client.ts";
 import { getMainKeyboard, parseDraftMessage } from "../services/content.ts";
 import { autoGenerateTags, editPreviewMessage, getFileId, getMediaType, sendPreview } from "../services/publishing.ts";
 import { parseRichArticle } from "../services/rich-articles.ts";
+import { parseTelegramRichMessage } from "../services/telegram-rich.ts";
 
 export async function handleMessage(update, env, ctx) {
   const msg = update.message;
@@ -416,6 +417,47 @@ export async function handleMessage(update, env, ctx) {
   const isGlobal = (state === STATES.WAITING_GLOBAL_POST && role === "owner");
   if (isGlobal) await updateUserState(env, chatId, STATES.IDLE);
 
+  // Forwarded Telegram Rich Messages (Bot API 10.1+).
+  // Their content lives in message.rich_message, not text/caption/photo/media_group_id.
+  if (msg.rich_message) {
+    const parsedRich = parseTelegramRichMessage(msg.rich_message);
+    if (parsedRich.error) {
+      await sendMessage(chatId, "❌ پردازش محتوای غنی ناموفق بود:\n" + parsedRich.error, getMainKeyboard(user.role), env);
+      return;
+    }
+
+    const richData = {
+      files: [],
+      is_album: false,
+      is_text_only: false,
+      is_rich: true,
+      rich_blocks: parsedRich.blocks,
+      rich_text: parsedRich.text,
+      is_rtl: parsedRich.is_rtl
+    };
+    const richMessage = JSON.stringify(richData);
+    const insertRes = await dbRun(
+      env,
+      "INSERT INTO drafts (user_id, media_type, message, caption, original_message_id, is_global, status) VALUES (?, ?, ?, ?, ?, ?, 'draft')",
+      [chatId, "rich", richMessage, "", msg.message_id.toString(), isGlobal ? 1 : 0]
+    );
+    const richDraft = {
+      id: insertRes.meta.last_row_id,
+      caption: "",
+      hashtags: "",
+      message: richMessage,
+      preview_message_id: null,
+      original_message_id: msg.message_id.toString(),
+      is_global: isGlobal ? 1 : 0
+    };
+
+    const created = await sendPreview(env, user, richDraft, isGlobal);
+    if (created && user.hashtag_mode === "auto" && parsedRich.text) {
+      ctx.waitUntil(autoGenerateTags(env, user, richDraft, isGlobal));
+    }
+    return;
+  }
+
   const mediaType = getMediaType(msg);
   const draftCaption = processUserText(rawText, entities, user.caption_mode);
 
@@ -489,29 +531,17 @@ export async function handleMessage(update, env, ctx) {
     const updatedMsg = JSON.stringify(msgData);
     await dbRun(env, "UPDATE drafts SET message = ? WHERE id = ? AND status = 'draft'", [updatedMsg, draft.id]);
 
-    // مکث کوتاه باعث می‌شود Updateهای هم‌زمان آلبوم فرصت ثبت‌شدن پیدا کنند.
-    await sleep(800);
-    const freshDraft = await dbGet(env, "SELECT * FROM drafts WHERE id = ? AND status = 'draft'", [draft.id]);
-    if (!freshDraft) return;
-    if (freshDraft.preview_message_id) {
-      await editPreviewMessage(env, user, freshDraft, isGlobal);
-    } else {
-      // فقط یک Update اجازه ساخت پیش‌نمایش اولیه را دارد؛ بقیه بعداً همان پیام را ویرایش می‌کنند.
-      const claim = await dbRun(env,
-        "UPDATE draft_album_groups SET preview_claimed = 1 WHERE user_id = ? AND media_group_id = ? AND preview_claimed = 0",
-        [chatId, msg.media_group_id]);
-      if (claim.meta && claim.meta.changes === 1) {
-        const created = await sendPreview(env, user, freshDraft, isGlobal);
-        if (!created) {
-          await dbRun(env,
-            "UPDATE draft_album_groups SET preview_claimed = 0 WHERE user_id = ? AND media_group_id = ?",
-            [chatId, msg.media_group_id]);
-        }
-      }
-    }
-    if (user.hashtag_mode === "auto" && freshDraft.caption) {
-      ctx.waitUntil(autoGenerateTags(env, user, freshDraft, isGlobal));
-    }
+    // Durable Object serializes all members and debounces preview creation.
+    // Late members safely update the same preview instead of racing another send.
+    if (!env.ALBUM_COORDINATOR) throw new Error("ALBUM_COORDINATOR binding is not configured.");
+    const coordinatorId = env.ALBUM_COORDINATOR.idFromName(chatId + ":" + msg.media_group_id);
+    const coordinator = env.ALBUM_COORDINATOR.get(coordinatorId);
+    const scheduled = await coordinator.fetch("https://album-coordinator/touch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: chatId, draftId: draft.id })
+    });
+    if (!scheduled.ok) throw new Error("Album coordinator rejected the update (HTTP " + scheduled.status + ").");
     return;
   }
 

@@ -64,7 +64,7 @@ export function isParseError(desc) {
 export async function sendMessage(chatId, text, replyMarkup, env, replyToMessageId = undefined, parseMode = undefined) {
   const payload = { chat_id: chatId, text: text };
   if (replyMarkup) payload.reply_markup = replyMarkup;
-  if (replyToMessageId) payload.reply_to_message_id = replyToMessageId;
+  if (replyToMessageId) payload.reply_parameters = { message_id: Number(replyToMessageId) };
   if (parseMode) payload.parse_mode = parseMode;
 
   const res = await safeTgCall(() => tgRequest("sendMessage", payload, env));
@@ -89,7 +89,7 @@ export async function sendMedia(chatId, mediaType, fileId, caption, replyMarkup,
   const payload = { chat_id: chatId };
   if (caption) payload.caption = caption.substring(0, MAX_CAPTION_LEN);
   if (replyMarkup) payload.reply_markup = replyMarkup;
-  if (replyToMessageId) payload.reply_to_message_id = replyToMessageId;
+  if (replyToMessageId) payload.reply_parameters = { message_id: Number(replyToMessageId) };
   if (parseMode) payload.parse_mode = parseMode;
 
   if (method === "sendPhoto") payload.photo = fileId;
@@ -125,7 +125,7 @@ export async function sendMediaGroup(chatId, files, caption, env, replyToMessage
       return item;
     });
     const payload = { chat_id: chatId, media: media };
-    if (i === 0 && replyToMessageId) payload.reply_to_message_id = replyToMessageId;
+    if (i === 0 && replyToMessageId) payload.reply_parameters = { message_id: Number(replyToMessageId) };
     if (i === 0 && caption) payload.parse_mode = "HTML";
     lastRes = await safeTgCall(() => tgRequest("sendMediaGroup", payload, env));
     if (!lastRes.ok && lastRes.error_code && isParseError(lastRes.description)) {

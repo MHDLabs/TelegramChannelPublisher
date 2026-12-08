@@ -55,3 +55,6 @@ const worker: ExportedHandler<Env> = {
   }
 };
 export default worker;
+
+
+export { AlbumCoordinator } from "./durable-objects/album-coordinator.ts";

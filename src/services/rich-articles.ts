@@ -1,3 +1,5 @@
+import { buildTelegramRichMessage } from "./telegram-rich.ts";
+
 const MAX_RICH_MESSAGE_LENGTH = 32768;
 
 function detectRtl(text) {
@@ -77,6 +79,7 @@ export function parseRichArticle(rawContent) {
 }
 
 export function buildRichMessage(messageData, appendedHtml = "") {
+  if (Array.isArray(messageData.rich_blocks)) return buildTelegramRichMessage(messageData, appendedHtml);
   const html = [messageData.rich_html, appendedHtml].filter(Boolean).join("\n\n");
   const richMessage: any = { html, is_rtl: Boolean(messageData.is_rtl) };
   if (Array.isArray(messageData.rich_media) && messageData.rich_media.length) {

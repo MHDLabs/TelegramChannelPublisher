@@ -61,6 +61,28 @@ export async function sendMediaWithSmartCaption(chatId, msgData, finalCaption, r
 //  Preview
 // ============================================================
 
+export function getDraftTextForHashtags(draft) {
+  const messageData = parseDraftMessage(draft.message);
+  return [messageData.rich_text, draft.caption].filter(Boolean).join("\n");
+}
+
+export async function deleteDraftPreview(env, chatId, draft) {
+  const messageData = parseDraftMessage(draft.message);
+  const ids = new Set([
+    ...(Array.isArray(messageData.preview_media_message_ids) ? messageData.preview_media_message_ids : []),
+    messageData.preview_id,
+    draft.preview_message_id
+  ].filter(Boolean).map(Number));
+
+  for (const messageId of ids) {
+    try {
+      await tgRequest("deleteMessage", { chat_id: chatId, message_id: messageId }, env);
+    } catch (error) {
+      console.warn("Could not delete a preview message", error);
+    }
+  }
+}
+
 async function getDraftMessageData(env, draft) {
   const msgData = parseDraftMessage(draft.message);
   if (draft.media_group_id) {
@@ -77,16 +99,32 @@ async function getDraftMessageData(env, draft) {
 }
 
 export async function sendPreview(env, user, draft, isGlobal) {
-  const fullCaption = composeCaption(draft.caption, draft.hashtags, user.signature, user.signature_enabled);
+  const msgData = await getDraftMessageData(env, draft);
+  const fullCaption = composeCaption(draft.caption, draft.hashtags, user.signature, user.signature_enabled, !!msgData.is_rich);
   const finalCaption = previewCaption(fullCaption);
   const keyboard = getPreviewKeyboard(!!draft.hashtags, isGlobal, draft.id);
-  const msgData = await getDraftMessageData(env, draft);
 
   let res;
   if (msgData.is_rich) {
     res = await sendRichMessage(user.id, buildRichMessage(msgData, fullCaption), keyboard, env, draft.original_message_id);
+  } else if (msgData.is_album && msgData.files.length > 0) {
+    const mediaRes = await sendMediaGroup(user.id, msgData.files, finalCaption, env, draft.original_message_id);
+    if (mediaRes && mediaRes.ok && Array.isArray(mediaRes.result)) {
+      msgData.preview_media_message_ids = mediaRes.result.map(item => item.message_id).filter(Boolean);
+      const controlText = "🖼 پیش‌نمایش آلبوم آماده است (" + msgData.files.length +
+        " فایل).\nاز دکمه‌های زیر برای ویرایش یا انتشار استفاده کنید.";
+      res = await sendMessage(user.id, controlText, keyboard, env, msgData.preview_media_message_ids[0]);
+      if (!res || !res.ok) {
+        for (const messageId of msgData.preview_media_message_ids) {
+          await tgRequest("deleteMessage", { chat_id: user.id, message_id: messageId }, env);
+        }
+        msgData.preview_media_message_ids = [];
+      }
+    } else {
+      res = mediaRes;
+    }
   } else if (msgData.is_album) {
-    const text = `🖼 آلبوم دریافت شد (${msgData.files.length} فایل).\n\n${finalCaption}`;
+    const text = "🖼 آلبوم دریافت شد (" + msgData.files.length + " فایل).\n\n" + finalCaption;
     res = await sendMessage(user.id, text, keyboard, env, draft.original_message_id, "HTML");
   } else if (msgData.is_text_only || msgData.files.length === 0) {
     res = await sendMessage(user.id, finalCaption || "بدون متن", keyboard, env, draft.original_message_id, "HTML");
@@ -100,7 +138,7 @@ export async function sendPreview(env, user, draft, isGlobal) {
     msgData.preview_id = previewId;
     const updatedMsg = JSON.stringify(msgData);
     await dbRun(env, "UPDATE drafts SET message = ?, preview_message_id = ? WHERE id = ?",
-                [updatedMsg, previewId, draft.id]);
+      [updatedMsg, previewId, draft.id]);
     draft.message = updatedMsg;
     draft.preview_message_id = previewId;
     return true;
@@ -109,44 +147,62 @@ export async function sendPreview(env, user, draft, isGlobal) {
   return false;
 }
 
+function isMessageNotModified(result) {
+  return result && result.error_code === 400 &&
+    String(result.description || "").toLowerCase().includes("message is not modified");
+}
+
 export async function editPreviewMessage(env, user, draft, isGlobal) {
-  const fullCaption = composeCaption(draft.caption, draft.hashtags, user.signature, user.signature_enabled);
+  const msgData = await getDraftMessageData(env, draft);
+  const fullCaption = composeCaption(draft.caption, draft.hashtags, user.signature, user.signature_enabled, !!msgData.is_rich);
   const finalCaption = previewCaption(fullCaption);
   const keyboard = getPreviewKeyboard(!!draft.hashtags, isGlobal, draft.id);
-  const msgData = await getDraftMessageData(env, draft);
 
   if (!msgData.preview_id && draft.preview_message_id) {
     msgData.preview_id = parseInt(draft.preview_message_id, 10);
   }
   if (!msgData.preview_id) return await sendPreview(env, user, draft, isGlobal);
 
-  try {
-    let res;
-    if (msgData.is_rich) {
-      res = await editRichMessage(user.id, msgData.preview_id, buildRichMessage(msgData, fullCaption), keyboard, env);
-    } else if (msgData.is_album || msgData.is_text_only || msgData.files.length === 0) {
-      const text = msgData.is_album
-      ? `🖼 آلبوم دریافت شد (${msgData.files.length} فایل).\n\n${finalCaption}`
-      : (finalCaption || "بدون متن");
-      res = await editMessageText(user.id, msgData.preview_id, text, keyboard, env);
+  let res;
+  if (msgData.is_rich) {
+    res = await editRichMessage(user.id, msgData.preview_id, buildRichMessage(msgData, fullCaption), keyboard, env);
+  } else if (msgData.is_album && Array.isArray(msgData.preview_media_message_ids) && msgData.preview_media_message_ids.length > 0) {
+    const firstMediaId = msgData.preview_media_message_ids[0];
+    const captionRes = await editMessageCaption(user.id, firstMediaId, finalCaption, null, env);
+    if (!captionRes.ok && !isMessageNotModified(captionRes)) {
+      res = captionRes;
     } else {
-      res = await editMessageCaption(user.id, msgData.preview_id, finalCaption, keyboard, env);
+      const controlText = "🖼 پیش‌نمایش آلبوم آماده است (" + msgData.files.length +
+        " فایل).\nاز دکمه‌های زیر برای ویرایش یا انتشار استفاده کنید.";
+      res = await editMessageText(user.id, msgData.preview_id, controlText, keyboard, env);
+      if (isMessageNotModified(res)) res = { ok: true };
     }
-    if (res && res.ok) return res;
+  } else if (msgData.is_album || msgData.is_text_only || msgData.files.length === 0) {
+    const text = msgData.is_album
+      ? "🖼 آلبوم دریافت شد (" + msgData.files.length + " فایل).\n\n" + finalCaption
+      : (finalCaption || "بدون متن");
+    res = await editMessageText(user.id, msgData.preview_id, text, keyboard, env);
+  } else {
+    res = await editMessageCaption(user.id, msgData.preview_id, finalCaption, keyboard, env);
+  }
 
-    if (res && (res.error_code === 400 || (res.description || "").includes("message to edit not found"))) {
-      await dbRun(env, "UPDATE drafts SET preview_message_id = NULL WHERE id = ?", [draft.id]);
-      msgData.preview_id = null;
-      await dbRun(env, "UPDATE drafts SET message = ? WHERE id = ?", [JSON.stringify(msgData), draft.id]);
-      draft.message = JSON.stringify(msgData);
-      return await sendPreview(env, user, draft, isGlobal);
-    }
-    return res;
-  } catch (e) {
-    console.error("Edit preview error", e);
+  if (isMessageNotModified(res)) return { ok: true };
+  if (res && res.ok) return res;
+
+  if (res && (res.error_code === 400 || String(res.description || "").includes("message to edit not found"))) {
+    await deleteDraftPreview(env, user.id, { ...draft, message: JSON.stringify(msgData) });
+    await dbRun(env, "UPDATE drafts SET preview_message_id = NULL WHERE id = ?", [draft.id]);
+    msgData.preview_id = null;
+    delete msgData.preview_media_message_ids;
+    await dbRun(env, "UPDATE drafts SET message = ? WHERE id = ?", [JSON.stringify(msgData), draft.id]);
+    draft.message = JSON.stringify(msgData);
+    draft.preview_message_id = null;
     return await sendPreview(env, user, draft, isGlobal);
   }
+
+  return res;
 }
+
 
 // ============================================================
 //  Media detection
@@ -187,7 +243,7 @@ export async function publishDraft(env, user, draft) {
   }
 
   const msgData = await getDraftMessageData(env, draft);
-  const finalCaption = composeCaption(draft.caption, draft.hashtags, user.signature, user.signature_enabled);
+  const finalCaption = composeCaption(draft.caption, draft.hashtags, user.signature, user.signature_enabled, !!msgData.is_rich);
   let successCount = 0;
   let failCount = 0;
 
@@ -225,16 +281,14 @@ export async function publishDraft(env, user, draft) {
     statusMsg = `❌ انتشار ناموفق!\nناموفق: ${failCount}`;
   await sendMessage(user.id, statusMsg, getMainKeyboard(user.role), env);
 
-  if (successCount > 0 && msgData.preview_id) {
-    try {
-      await tgRequest("deleteMessage", { chat_id: user.id, message_id: msgData.preview_id }, env);
-    } catch (e) { }
+  if (successCount > 0) {
+    await deleteDraftPreview(env, user.id, draft);
   }
 }
 
 export async function autoGenerateTags(env, user, draft, isGlobal) {
   try {
-    const plain = stripHtml(draft.caption);
+    const plain = stripHtml(getDraftTextForHashtags(draft));
     const cleanText = cleanTextForHashtags(plain);
     if (!cleanText) return;
     const tags = await generateHashtags(cleanText, env);

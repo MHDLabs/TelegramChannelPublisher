@@ -15,5 +15,13 @@
       "database_id": "__DISCOVERED_FROM_EXISTING_WORKER__"
     }
   ],
-  "ai": { "binding": "AI" }
+  "ai": { "binding": "AI" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ALBUM_COORDINATOR", "class_name": "AlbumCoordinator" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["AlbumCoordinator"] }
+  ]
 }

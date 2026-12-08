@@ -57,13 +57,13 @@ export async function generateHashtags(text, env) {
 //  Compose final caption (HTML)
 // ============================================================
 
-export function composeCaption(caption, hashtags, signature, signatureEnabled) {
+export function composeCaption(caption, hashtags, signature, signatureEnabled, hasExistingContent = false) {
   const parts = [];
   if (caption && caption.trim()) parts.push(caption);
   if (hashtags && hashtags.trim()) parts.push(escapeHtml(hashtags));
 
   // امضا فقط زیر محتوای واقعی پست قرار می‌گیرد؛ هیچ‌وقت به‌تنهایی کپشن نمی‌شود.
-  if (caption && caption.trim() && signatureEnabled && signature && signature.trim()) {
+  if (((caption && caption.trim()) || hasExistingContent) && signatureEnabled && signature && signature.trim()) {
     const signatureHtml = signature.startsWith("__MHD_SIGNATURE_HTML_V1__\n")
       ? signature.slice("__MHD_SIGNATURE_HTML_V1__\n".length)
       : escapeAndLinkify(signature); // سازگاری با امضاهای ذخیره‌شده در نسخه‌های قبلی.
