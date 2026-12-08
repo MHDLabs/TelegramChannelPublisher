@@ -490,13 +490,24 @@ export async function handleMessage(update, env, ctx) {
     await dbRun(env, "UPDATE drafts SET message = ? WHERE id = ? AND status = 'draft'", [updatedMsg, draft.id]);
 
     // مکث کوتاه باعث می‌شود Updateهای هم‌زمان آلبوم فرصت ثبت‌شدن پیدا کنند.
-    await sleep(250);
+    await sleep(800);
     const freshDraft = await dbGet(env, "SELECT * FROM drafts WHERE id = ? AND status = 'draft'", [draft.id]);
     if (!freshDraft) return;
     if (freshDraft.preview_message_id) {
       await editPreviewMessage(env, user, freshDraft, isGlobal);
     } else {
-      await sendPreview(env, user, freshDraft, isGlobal);
+      // فقط یک Update اجازه ساخت پیش‌نمایش اولیه را دارد؛ بقیه بعداً همان پیام را ویرایش می‌کنند.
+      const claim = await dbRun(env,
+        "UPDATE draft_album_groups SET preview_claimed = 1 WHERE user_id = ? AND media_group_id = ? AND preview_claimed = 0",
+        [chatId, msg.media_group_id]);
+      if (claim.meta && claim.meta.changes === 1) {
+        const created = await sendPreview(env, user, freshDraft, isGlobal);
+        if (!created) {
+          await dbRun(env,
+            "UPDATE draft_album_groups SET preview_claimed = 0 WHERE user_id = ? AND media_group_id = ?",
+            [chatId, msg.media_group_id]);
+        }
+      }
     }
     if (user.hashtag_mode === "auto" && freshDraft.caption) {
       ctx.waitUntil(autoGenerateTags(env, user, freshDraft, isGlobal));
