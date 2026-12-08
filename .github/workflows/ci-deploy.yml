@@ -10,11 +10,14 @@ on:
         required: true
         default: false
         type: boolean
+
 permissions:
   contents: read
+
 concurrency:
   group: telegram-channel-publisher-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
 jobs:
   quality:
     name: Typecheck and tests
@@ -29,14 +32,15 @@ jobs:
       - run: npm run check
       - name: Validate Wrangler template
         run: node -e "JSON.parse(require('node:fs').readFileSync('wrangler.jsonc', 'utf8'))"
+
   deploy:
-    name: Deploy existing Cloudflare Worker
+    name: Deploy chanelpublisher with Wrangler
     needs: quality
     if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.deploy_production == true) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
-      group: telegram-channel-publisher-production
+      group: chanelpublisher-production
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v6
@@ -44,33 +48,40 @@ jobs:
         with:
           node-version: 24
       - run: npm install --no-audit --no-fund
-      - name: Verify deployment credentials and target
+
+      - name: Validate required GitHub secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_WORKER_NAME: ${{ secrets.CLOUDFLARE_WORKER_NAME }}
-          CLOUDFLARE_D1_DATABASE_NAME: ${{ secrets.CLOUDFLARE_D1_DATABASE_NAME }}
-          CLOUDFLARE_D1_DATABASE_ID: ${{ secrets.CLOUDFLARE_D1_DATABASE_ID }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          OWNER_ID: ${{ secrets.OWNER_ID }}
         run: |
-          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN secret"; exit 1; }
-          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID secret"; exit 1; }
-          test -n "$CLOUDFLARE_WORKER_NAME" || { echo "::error::Missing CLOUDFLARE_WORKER_NAME secret"; exit 1; }
-          test -n "$CLOUDFLARE_D1_DATABASE_NAME" || { echo "::error::Missing CLOUDFLARE_D1_DATABASE_NAME secret"; exit 1; }
-          test -n "$CLOUDFLARE_D1_DATABASE_ID" || { echo "::error::Missing CLOUDFLARE_D1_DATABASE_ID secret"; exit 1; }
-      - name: Render config for exact existing Worker
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          test -n "$BOT_TOKEN" || { echo "::error::Missing BOT_TOKEN"; exit 1; }
+          test -n "$OWNER_ID" || { echo "::error::Missing OWNER_ID"; exit 1; }
+
+      - name: Discover existing Cloudflare Worker and D1
         env:
-          CLOUDFLARE_WORKER_NAME: ${{ secrets.CLOUDFLARE_WORKER_NAME }}
-          CLOUDFLARE_D1_DATABASE_NAME: ${{ secrets.CLOUDFLARE_D1_DATABASE_NAME }}
-          CLOUDFLARE_D1_DATABASE_ID: ${{ secrets.CLOUDFLARE_D1_DATABASE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npm run config:render
-      - name: Re-run checks before deployment
+
+      - name: Typecheck and test production sources
         run: npm run check
-      - name: Build and validate deployment without uploading
+
+      - name: Validate Wrangler deployment
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npx wrangler deploy --dry-run --config wrangler.generated.jsonc
-      - name: Deploy with the Worker-scoped token
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: "4.171.0"
-          command: deploy --config wrangler.generated.jsonc
+
+      - name: Deploy Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx wrangler deploy --config wrangler.generated.jsonc
+
+      - name: Sync Worker runtime secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          OWNER_ID: ${{ secrets.OWNER_ID }}
+        run: |
+          printf '%s' "$BOT_TOKEN" | npx wrangler secret put BOT_TOKEN --config wrangler.generated.jsonc
+          printf '%s' "$OWNER_ID" | npx wrangler secret put OWNER_ID --config wrangler.generated.jsonc
