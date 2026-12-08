@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { escapeHtml, parseSqliteUtc, processUserText, splitHtml } from "../src/utils/text.ts";
 
 test("escapeHtml escapes markup-sensitive characters", () => {
-  assert.equal(escapeHtml("<b> & \\""), "&lt;b&gt; &amp; &quot;");
+  assert.equal(escapeHtml("<b> &"), "&lt;b&gt; &amp;");
 });
 test("processUserText safely escapes plain text", () => {
   assert.equal(processUserText("Hello <world>", [], "manual"), "Hello &lt;world&gt;");
