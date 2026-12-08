@@ -23,14 +23,14 @@
 - \`CLOUDFLARE_API_TOKEN\`: توکن External CI/CD محدودشده به همین Worker
 - \`CLOUDFLARE_ACCOUNT_ID\`: شناسه Account
 
-**Repository Variables**
+**Repository Secrets**
 - \`CLOUDFLARE_WORKER_NAME\`: نام دقیق Worker فعلی
 - \`CLOUDFLARE_D1_DATABASE_NAME\`: نام دقیق D1 فعلی
 - \`CLOUDFLARE_D1_DATABASE_ID\`: شناسه دقیق D1 فعلی
 
 شناسه‌ها را از داشبورد بردار و حدس نزن. در صورت نبود هرکدام، Workflow پیش از Deploy متوقف می‌شود. اتصال Route یا دامنه سفارشی فعلی را در Cloudflare حفظ کن؛ Workflow فقط کد Worker و Bindingهایش را به‌روزرسانی می‌کند، نه تنظیمات Zone.
 
-توکن فقط در GitHub Secrets نگهداری می‌شود. Migration افزایشی D1 از طریق Binding فعلی اجرا می‌شود و توکن CI نیازی به مجوز مستقل D1 ندارد.
+تمام اطلاعات دیپلوی، از جمله نام Worker و مشخصات D1، فقط در GitHub Secrets نگهداری می‌شوند. Migration افزایشی D1 از طریق Binding فعلی اجرا می‌شود و توکن CI نیازی به مجوز مستقل D1 ندارد.
 
 - Pull Request: فقط تست و بررسی
 - Push روی \`main\`: Deploy پس از موفقیت تست‌ها
