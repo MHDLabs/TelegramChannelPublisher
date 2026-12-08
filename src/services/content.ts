@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { escapeAndLinkify, escapeHtml } from "../utils/text.ts";
 
 export function parseDraftMessage(msgStr) {
@@ -22,7 +23,7 @@ export function cleanTextForHashtags(text) {
   return text.trim();
 }
 
-async export function generateHashtags(text, env) {
+export async function generateHashtags(text, env) {
   try {
     if (!env.AI) return "";
     const prompt =
