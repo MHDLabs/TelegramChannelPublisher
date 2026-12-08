@@ -74,8 +74,16 @@ function mediaInput(type, source, hasSpoiler = false) {
   if (hasSpoiler && ["photo", "video", "animation"].includes(type)) result.has_spoiler = true;
 
   if (["video", "animation"].includes(type)) {
-    for (const key of ["duration", "width", "height", "supports_streaming", "start_timestamp", "cover"]) {
+    for (const key of ["duration", "width", "height", "supports_streaming", "start_timestamp"]) {
       if (source && source[key] != null) result[key] = source[key];
+    }
+    if (source && source.cover != null) {
+      const coverId = typeof source.cover === "string"
+        ? source.cover
+        : (Array.isArray(source.cover)
+          ? bestPhotoFileId(source.cover)
+          : (typeof source.cover.file_id === "string" ? source.cover.file_id : null));
+      if (coverId) result.cover = coverId;
     }
   } else if (type === "audio") {
     for (const key of ["duration", "performer", "title"]) {
