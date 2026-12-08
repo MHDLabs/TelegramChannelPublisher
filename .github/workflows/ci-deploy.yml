@@ -65,10 +65,12 @@ jobs:
         run: npm run config:render
       - name: Re-run checks before deployment
         run: npm run check
+      - name: Build and validate deployment without uploading
+        run: npx wrangler deploy --dry-run --config wrangler.generated.jsonc
       - name: Deploy with the Worker-scoped token
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: "4.171.0"
-          command: deploy --config .wrangler/generated.jsonc
+          command: deploy --config wrangler.generated.jsonc
