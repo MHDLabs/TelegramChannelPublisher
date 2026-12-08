@@ -42,6 +42,6 @@ test("composeCaption appends formatted signature only below real post content", 
 test("composeCaption safely handles signatures saved by older versions", () => {
   assert.equal(
     composeCaption("Post", "", "My <signature> https://example.com", true),
-    'Post\\n\\nMy &lt;signature&gt; <a href="https://example.com">https://example.com</a>'
+    'Post\n\nMy &lt;signature&gt; <a href="https://example.com">https://example.com</a>'
   );
 });
