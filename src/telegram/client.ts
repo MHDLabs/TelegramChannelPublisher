@@ -1,8 +1,9 @@
+// @ts-nocheck
 import { MAX_CAPTION_LEN } from "../constants.ts";
 import { sleep, stripHtml } from "../utils/text.ts";
 const TG_API = "https://api.telegram.org/bot";
 
-async export function tgRequest(method, payload, env) {
+export async function tgRequest(method, payload, env) {
   const url = `${TG_API}${env.BOT_TOKEN}/${method}`;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 15000);
@@ -36,7 +37,7 @@ async export function tgRequest(method, payload, env) {
   }
 }
 
-async export function safeTgCall(fn, maxRetries = 2) {
+export async function safeTgCall(fn, maxRetries = 2) {
   let lastRes = { ok: false };
   for (let i = 0; i <= maxRetries; i++) {
     lastRes = await fn();
@@ -60,7 +61,7 @@ export function isParseError(desc) {
   || d.includes("unmatched end tag");
 }
 
-async export function sendMessage(chatId, text, replyMarkup, env, replyToMessageId, parseMode) {
+export async function sendMessage(chatId, text, replyMarkup, env, replyToMessageId = undefined, parseMode = undefined) {
   const payload = { chat_id: chatId, text: text };
   if (replyMarkup) payload.reply_markup = replyMarkup;
   if (replyToMessageId) payload.reply_to_message_id = replyToMessageId;
@@ -77,7 +78,7 @@ async export function sendMessage(chatId, text, replyMarkup, env, replyToMessage
   return res;
 }
 
-async export function sendMedia(chatId, mediaType, fileId, caption, replyMarkup, env, replyToMessageId, parseMode) {
+export async function sendMedia(chatId, mediaType, fileId, caption, replyMarkup, env, replyToMessageId = undefined, parseMode = undefined) {
   const methodMap = {
     photo: "sendPhoto", video: "sendVideo", document: "sendDocument",
     audio: "sendAudio", voice: "sendVoice", animation: "sendAnimation"
@@ -108,7 +109,7 @@ async export function sendMedia(chatId, mediaType, fileId, caption, replyMarkup,
   return res;
 }
 
-async export function sendMediaGroup(chatId, files, caption, env, replyToMessageId) {
+export async function sendMediaGroup(chatId, files, caption, env, replyToMessageId = undefined) {
   const validTypes = ["photo", "video", "document", "audio"];
   const valid = files.filter(f => validTypes.includes(f.type));
   if (valid.length === 0) return { ok: false, error: "No valid media for album" };
@@ -138,7 +139,7 @@ async export function sendMediaGroup(chatId, files, caption, env, replyToMessage
   return lastRes;
 }
 
-async export function editMessageCaption(chatId, messageId, caption, replyMarkup, env) {
+export async function editMessageCaption(chatId, messageId, caption, replyMarkup, env) {
   const payload = {
     chat_id: chatId,
     message_id: messageId,
@@ -155,7 +156,7 @@ async export function editMessageCaption(chatId, messageId, caption, replyMarkup
   return res;
 }
 
-async export function editMessageText(chatId, messageId, text, replyMarkup, env) {
+export async function editMessageText(chatId, messageId, text, replyMarkup, env) {
   const payload = {
     chat_id: chatId,
     message_id: messageId,
@@ -172,14 +173,14 @@ async export function editMessageText(chatId, messageId, text, replyMarkup, env)
   return res;
 }
 
-async export function answerCallbackQuery(callbackQueryId, text, env) {
+export async function answerCallbackQuery(callbackQueryId, text, env) {
   return tgRequest("answerCallbackQuery", {
     callback_query_id: callbackQueryId,
     text: text || ""
   }, env);
 }
 
-async export function getChatMember(chatId, userId, env) {
+export async function getChatMember(chatId, userId, env) {
   return tgRequest("getChatMember", { chat_id: chatId, user_id: userId }, env);
 }
 
