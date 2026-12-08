@@ -94,6 +94,10 @@ export async function ensureDb(env) {
     await dbRun(env, "CREATE INDEX IF NOT EXISTS idx_drafts_orig_msg ON drafts(original_message_id)");
     await dbRun(env, "CREATE INDEX IF NOT EXISTS idx_drafts_prev_msg ON drafts(preview_message_id)");
     await dbRun(env, "CREATE INDEX IF NOT EXISTS idx_drafts_media_group ON drafts(media_group_id)");
+    await dbRun(env, "CREATE TABLE IF NOT EXISTS draft_album_groups (user_id TEXT NOT NULL, media_group_id TEXT NOT NULL, draft_id INTEGER NOT NULL, PRIMARY KEY(user_id, media_group_id), UNIQUE(draft_id))");
+    await dbRun(env, "CREATE TABLE IF NOT EXISTS draft_album_items (draft_id INTEGER NOT NULL, message_id INTEGER NOT NULL, type TEXT NOT NULL, file_id TEXT NOT NULL, PRIMARY KEY(draft_id, message_id))");
+    await dbRun(env, "INSERT OR IGNORE INTO draft_album_groups(user_id, media_group_id, draft_id) SELECT user_id, media_group_id, MIN(id) FROM drafts WHERE media_group_id IS NOT NULL AND status = 'draft' GROUP BY user_id, media_group_id");
+    await dbRun(env, "CREATE INDEX IF NOT EXISTS idx_draft_album_items_order ON draft_album_items(draft_id, message_id)");
     await dbRun(env, "CREATE INDEX IF NOT EXISTS idx_drafts_status ON drafts(status)");
     await dbRun(env, "CREATE INDEX IF NOT EXISTS idx_channels_chat ON channels(chat_id)");
     await dbRun(env, "CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT DEFAULT CURRENT_TIMESTAMP)");

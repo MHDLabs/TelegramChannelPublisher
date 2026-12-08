@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { escapeAndLinkify, escapeHtml } from "../utils/text.ts";
+import { escapeHtml } from "../utils/text.ts";
 
 export function parseDraftMessage(msgStr) {
   if (!msgStr) return { files: [], is_album: false, is_text_only: true };
@@ -59,9 +59,13 @@ export async function generateHashtags(text, env) {
 
 export function composeCaption(caption, hashtags, signature, signatureEnabled) {
   const parts = [];
-  if (caption) parts.push(caption);                // از قبل HTML است
-  if (hashtags) parts.push(escapeHtml(hashtags));
-  if (signature && signatureEnabled) parts.push(escapeAndLinkify(signature));
+  if (caption && caption.trim()) parts.push(caption);
+  if (hashtags && hashtags.trim()) parts.push(escapeHtml(hashtags));
+
+  // امضا فقط زیر محتوای واقعی پست قرار می‌گیرد؛ هیچ‌وقت به‌تنهایی کپشن نمی‌شود.
+  if (caption && caption.trim() && signatureEnabled && signature && signature.trim()) {
+    parts.push(signature); // امضا از قبل HTML امن و قالب‌بندی‌شده است.
+  }
   return parts.join("\n\n");
 }
 

@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { STATES, STATE_TTL_MS } from "../constants.ts";
-import { parseSqliteUtc, processUserText, sleep } from "../utils/text.ts";
+import { parseSqliteUtc, processFormattedText, processUserText, sleep, stripHtml } from "../utils/text.ts";
 import { createUser, dbAll, dbGet, dbRun, getUser, updateUserState } from "../repositories/database.ts";
 import { getChatMember, sendMessage, tgRequest } from "../telegram/client.ts";
 import { getMainKeyboard, parseDraftMessage } from "../services/content.ts";
@@ -162,9 +162,14 @@ export async function handleMessage(update, env, ctx) {
       await dbRun(env, "UPDATE users SET signature = '', signature_enabled = 0 WHERE id = ?", [chatId]);
       await sendMessage(chatId, "✅ امضا حذف شد.", getMainKeyboard(user.role), env);
     } else {
+      const formattedSignature = processFormattedText(rawText, entities);
+      if (!stripHtml(formattedSignature).trim()) {
+        await sendMessage(chatId, "❌ متن امضا نمی‌تواند خالی باشد.", null, env);
+        return;
+      }
       await dbRun(env, "UPDATE users SET signature = ?, signature_enabled = 1 WHERE id = ?",
-                  [rawText, chatId]);
-      await sendMessage(chatId, "✅ امضا ذخیره شد.", getMainKeyboard(user.role), env);
+                  [formattedSignature, chatId]);
+      await sendMessage(chatId, "✅ امضا با حفظ قالب‌بندی و لینک‌ها ذخیره شد.", getMainKeyboard(user.role), env);
     }
     await updateUserState(env, chatId, STATES.IDLE);
     return;
@@ -414,43 +419,87 @@ export async function handleMessage(update, env, ctx) {
   const mediaType = getMediaType(msg);
   const draftCaption = processUserText(rawText, entities, user.caption_mode);
 
-  // آلبوم
+  // آلبوم فورواردشده: هر عضو آلبوم یک Update مستقل است.
+  // اعضا را جداگانه در D1 نگه می‌داریم و همیشه بر اساس message_id مرتب می‌کنیم.
   if (msg.media_group_id) {
     if (!mediaType) return;
     const fileId = getFileId(msg, mediaType);
     if (!fileId) return;
 
-    let draft = await dbGet(env,
-                            "SELECT * FROM drafts WHERE media_group_id = ? AND user_id = ? AND status = 'draft'",
-                            [msg.media_group_id, chatId]);
+    let group = await dbGet(env,
+      "SELECT draft_id FROM draft_album_groups WHERE user_id = ? AND media_group_id = ?",
+      [chatId, msg.media_group_id]);
+    let draft = group
+      ? await dbGet(env, "SELECT * FROM drafts WHERE id = ? AND user_id = ? AND status = 'draft'", [group.draft_id, chatId])
+      : null;
 
-    if (draft) {
-      const msgData = parseDraftMessage(draft.message);
-      msgData.files.push({ type: mediaType, file_id: fileId });
-      const updatedMsg = JSON.stringify(msgData);
-      await dbRun(env, "UPDATE drafts SET message = ? WHERE id = ?", [updatedMsg, draft.id]);
-      draft.message = updatedMsg;
-      await editPreviewMessage(env, user, draft, isGlobal);
-      return;
+    if (!draft) {
+      const emptyData = JSON.stringify({ files: [], is_album: true, is_text_only: false });
+      const insertRes = await dbRun(env,
+        "INSERT INTO drafts (user_id, media_type, message, caption, original_message_id, media_group_id, is_global, status) VALUES (?, ?, ?, '', ?, ?, ?, 'draft')",
+        [chatId, "album", emptyData, msg.message_id.toString(), msg.media_group_id, isGlobal ? 1 : 0]);
+      const candidateId = insertRes.meta.last_row_id;
+      await dbRun(env,
+        "INSERT OR IGNORE INTO draft_album_groups(user_id, media_group_id, draft_id) VALUES (?, ?, ?)",
+        [chatId, msg.media_group_id, candidateId]);
+      group = await dbGet(env,
+        "SELECT draft_id FROM draft_album_groups WHERE user_id = ? AND media_group_id = ?",
+        [chatId, msg.media_group_id]);
+      if (group.draft_id !== candidateId) {
+        await dbRun(env, "DELETE FROM drafts WHERE id = ? AND status = 'draft'", [candidateId]);
+      }
+      draft = await dbGet(env, "SELECT * FROM drafts WHERE id = ? AND user_id = ? AND status = 'draft'", [group.draft_id, chatId]);
+    }
+    if (!draft) return;
+
+    // سازگاری با آلبوم‌هایی که پیش از این اصلاحیه پیش‌نویس شده‌اند.
+    const itemCount = await dbGet(env, "SELECT COUNT(*) AS count FROM draft_album_items WHERE draft_id = ?", [draft.id]);
+    if (!itemCount || itemCount.count === 0) {
+      const previous = parseDraftMessage(draft.message);
+      const oldFiles = previous.files || [];
+      for (let i = 0; i < oldFiles.length; i++) {
+        await dbRun(env,
+          "INSERT OR IGNORE INTO draft_album_items(draft_id, message_id, type, file_id) VALUES (?, ?, ?, ?)",
+          [draft.id, i - oldFiles.length, oldFiles[i].type, oldFiles[i].file_id]);
+      }
     }
 
-    const files = [{ type: mediaType, file_id: fileId }];
-    const msgStr = JSON.stringify({ files: files, is_album: true, is_text_only: false });
+    await dbRun(env,
+      "INSERT OR IGNORE INTO draft_album_items(draft_id, message_id, type, file_id) VALUES (?, ?, ?, ?)",
+      [draft.id, Number(msg.message_id), mediaType, fileId]);
 
-    const insertRes = await dbRun(env,
-                                  "INSERT INTO drafts (user_id, media_type, message, caption, original_message_id, media_group_id, is_global, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft')",
-                                  [chatId, "album", msgStr, draftCaption, msg.message_id.toString(),
-                                  msg.media_group_id, isGlobal ? 1 : 0]);
-    const draftId = insertRes.meta.last_row_id;
-    const newDraft = {
-      id: draftId, caption: draftCaption, hashtags: "", message: msgStr,
-      preview_message_id: null,
-      original_message_id: msg.message_id.toString(),
-      is_global: isGlobal ? 1 : 0
+    const hasCaption = rawText.trim().length > 0;
+    const albumCaption = hasCaption ? processUserText(rawText, entities, user.caption_mode) : "";
+    await dbRun(env,
+      "UPDATE drafts SET caption = CASE WHEN ? <> '' THEN ? ELSE caption END, " +
+      "original_message_id = CASE WHEN original_message_id IS NULL OR CAST(original_message_id AS INTEGER) > CAST(? AS INTEGER) THEN ? ELSE original_message_id END " +
+      "WHERE id = ? AND status = 'draft'",
+      [albumCaption, albumCaption, msg.message_id.toString(), msg.message_id.toString(), draft.id]);
+
+    const albumItems = await dbAll(env,
+      "SELECT type, file_id FROM draft_album_items WHERE draft_id = ? ORDER BY message_id ASC",
+      [draft.id]);
+    const currentData = parseDraftMessage(draft.message);
+    const msgData = {
+      ...currentData,
+      files: albumItems,
+      is_album: true,
+      is_text_only: false
     };
-    await sendPreview(env, user, newDraft, isGlobal);
-    if (user.hashtag_mode === "auto" && newDraft.caption) {
-      ctx.waitUntil(autoGenerateTags(env, user, newDraft, isGlobal));
+    const updatedMsg = JSON.stringify(msgData);
+    await dbRun(env, "UPDATE drafts SET message = ? WHERE id = ? AND status = 'draft'", [updatedMsg, draft.id]);
+
+    // مکث کوتاه باعث می‌شود Updateهای هم‌زمان آلبوم فرصت ثبت‌شدن پیدا کنند.
+    await sleep(250);
+    const freshDraft = await dbGet(env, "SELECT * FROM drafts WHERE id = ? AND status = 'draft'", [draft.id]);
+    if (!freshDraft) return;
+    if (freshDraft.preview_message_id) {
+      await editPreviewMessage(env, user, freshDraft, isGlobal);
+    } else {
+      await sendPreview(env, user, freshDraft, isGlobal);
+    }
+    if (user.hashtag_mode === "auto" && freshDraft.caption) {
+      ctx.waitUntil(autoGenerateTags(env, user, freshDraft, isGlobal));
     }
     return;
   }

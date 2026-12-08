@@ -139,6 +139,82 @@ export function processUserText(rawText, entities, mode) {
   return escapeAndLinkify(cleaned);
 }
 
+
+function signatureEntityMarkup(entity, segment) {
+  switch (entity.type) {
+    case "bold": return ["<b>", "</b>"];
+    case "italic": return ["<i>", "</i>"];
+    case "underline": return ["<u>", "</u>"];
+    case "strikethrough": return ["<s>", "</s>"];
+    case "spoiler": return ["<tg-spoiler>", "</tg-spoiler>"];
+    case "blockquote": return ["<blockquote>", "</blockquote>"];
+    case "expandable_blockquote": return ["<blockquote expandable>", "</blockquote>"];
+    case "code": return ["<code>", "</code>"];
+    case "pre": return ["<pre>", "</pre>"];
+    case "text_link":
+      return entity.url ? [`<a href="${escapeAttr(entity.url)}">`, "</a>"] : null;
+    case "url": {
+      const href = /^https?:\/\//i.test(segment) ? segment : `https://${segment}`;
+      return [`<a href="${escapeAttr(href)}">`, "</a>"];
+    }
+    case "email": return [`<a href="mailto:${escapeAttr(segment)}">`, "</a>"];
+    case "phone_number": return [`<a href="tel:${escapeAttr(segment)}">`, "</a>"];
+    case "text_mention":
+      return entity.user && entity.user.id
+        ? [`<a href="tg://user?id=${escapeAttr(entity.user.id)}">`, "</a>"]
+        : null;
+    case "custom_emoji":
+      return entity.custom_emoji_id
+        ? [`<tg-emoji emoji-id="${escapeAttr(entity.custom_emoji_id)}">`, "</tg-emoji>"]
+        : null;
+    default: return null;
+  }
+}
+
+// نسخه مخصوص امضا: متن قابل‌مشاهده، لینک‌ها و entityهای تو‌در‌تو را بدون حذف یا ساده‌سازی حفظ می‌کند.
+export function processFormattedText(rawText, entities = []) {
+  if (!rawText) return "";
+  const valid = (entities || [])
+    .filter((entity) => Number.isInteger(entity.offset) && Number.isInteger(entity.length) &&
+      entity.offset >= 0 && entity.length > 0 && entity.offset < rawText.length)
+    .map((entity) => ({
+      ...entity,
+      start: entity.offset,
+      end: Math.min(entity.offset + entity.length, rawText.length)
+    }))
+    .filter((entity) => entity.end > entity.start);
+
+  if (valid.length === 0) return escapeAndLinkify(rawText).trim();
+
+  const boundaries = [...new Set([0, rawText.length, ...valid.flatMap((e) => [e.start, e.end])])]
+    .sort((a, b) => a - b);
+  let output = "";
+  let previousMarkup = [];
+
+  for (let i = 0; i < boundaries.length - 1; i++) {
+    const start = boundaries[i];
+    const end = boundaries[i + 1];
+    if (end <= start) continue;
+
+    const active = valid
+      .filter((entity) => entity.start <= start && entity.end >= end)
+      .sort((a, b) => a.start - b.start || b.end - a.end);
+    const currentMarkup = active
+      .map((entity) => signatureEntityMarkup(entity, rawText.slice(entity.start, entity.end)))
+      .filter(Boolean);
+
+    // بستن و بازکردن مجدد، حتی در مرز entityهای تو‌در‌تو، HTML معتبر تولید می‌کند.
+    for (let j = previousMarkup.length - 1; j >= 0; j--) output += previousMarkup[j][1];
+    for (const markup of currentMarkup) output += markup[0];
+    const segment = rawText.slice(start, end);
+    output += currentMarkup.length === 0 ? escapeAndLinkify(segment) : escapeHtml(segment);
+    previousMarkup = currentMarkup;
+  }
+
+  for (let j = previousMarkup.length - 1; j >= 0; j--) output += previousMarkup[j][1];
+  return output.trim();
+}
+
 // برای تولید هشتگ: HTML را حذف کن
 export function stripHtml(html) {
   if (!html) return "";

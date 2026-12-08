@@ -61,11 +61,26 @@ export async function sendMediaWithSmartCaption(chatId, msgData, finalCaption, r
 //  Preview
 // ============================================================
 
+async function getDraftMessageData(env, draft) {
+  const msgData = parseDraftMessage(draft.message);
+  if (draft.media_group_id) {
+    const albumItems = await dbAll(env,
+      "SELECT type, file_id FROM draft_album_items WHERE draft_id = ? ORDER BY message_id ASC",
+      [draft.id]);
+    if (albumItems.length > 0) {
+      msgData.files = albumItems;
+      msgData.is_album = true;
+      msgData.is_text_only = false;
+    }
+  }
+  return msgData;
+}
+
 export async function sendPreview(env, user, draft, isGlobal) {
   const fullCaption = composeCaption(draft.caption, draft.hashtags, user.signature, user.signature_enabled);
   const finalCaption = previewCaption(fullCaption);
   const keyboard = getPreviewKeyboard(!!draft.hashtags, isGlobal, draft.id);
-  const msgData = parseDraftMessage(draft.message);
+  const msgData = await getDraftMessageData(env, draft);
 
   let res;
   if (msgData.is_rich) {
@@ -98,7 +113,7 @@ export async function editPreviewMessage(env, user, draft, isGlobal) {
   const fullCaption = composeCaption(draft.caption, draft.hashtags, user.signature, user.signature_enabled);
   const finalCaption = previewCaption(fullCaption);
   const keyboard = getPreviewKeyboard(!!draft.hashtags, isGlobal, draft.id);
-  const msgData = parseDraftMessage(draft.message);
+  const msgData = await getDraftMessageData(env, draft);
 
   if (!msgData.preview_id && draft.preview_message_id) {
     msgData.preview_id = parseInt(draft.preview_message_id, 10);
@@ -171,7 +186,7 @@ export async function publishDraft(env, user, draft) {
     return;
   }
 
-  const msgData = parseDraftMessage(draft.message);
+  const msgData = await getDraftMessageData(env, draft);
   const finalCaption = composeCaption(draft.caption, draft.hashtags, user.signature, user.signature_enabled);
   let successCount = 0;
   let failCount = 0;
