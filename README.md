@@ -38,14 +38,14 @@ Repository **Secrets**:
 - \`CLOUDFLARE_API_TOKEN\`: External CI/CD token scoped to this Worker only
 - \`CLOUDFLARE_ACCOUNT_ID\`: Cloudflare account ID
 
-Repository **Variables**:
+Repository **Secrets**:
 - \`CLOUDFLARE_WORKER_NAME\`: exact existing Worker name
 - \`CLOUDFLARE_D1_DATABASE_NAME\`: exact existing D1 database name
 - \`CLOUDFLARE_D1_DATABASE_ID\`: exact existing D1 database ID
 
 Do not guess these values. The workflow fails before deployment if any target identifier or credential is missing. Keep existing domain/route associations configured in Cloudflare; this workflow updates Worker code and bindings, not zone routing rules.
 
-The token remains in GitHub Secrets. D1's additive runtime migration uses the existing DB binding, so the CI token does not need direct D1 permissions.
+All Cloudflare deployment credentials and target identifiers remain in GitHub Secrets. D1's additive runtime migration uses the existing DB binding, so the CI token does not need direct D1 permissions.
 
 - Pull requests: checks only
 - Push to \`main\`: deploy after successful checks
