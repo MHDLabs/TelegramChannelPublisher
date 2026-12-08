@@ -518,19 +518,6 @@ export async function handleMessage(update, env, ctx) {
       "WHERE id = ? AND status = 'draft'",
       [albumCaption, albumCaption, msg.message_id.toString(), msg.message_id.toString(), draft.id]);
 
-    const albumItems = await dbAll(env,
-      "SELECT type, file_id FROM draft_album_items WHERE draft_id = ? ORDER BY message_id ASC",
-      [draft.id]);
-    const currentData = parseDraftMessage(draft.message);
-    const msgData = {
-      ...currentData,
-      files: albumItems,
-      is_album: true,
-      is_text_only: false
-    };
-    const updatedMsg = JSON.stringify(msgData);
-    await dbRun(env, "UPDATE drafts SET message = ? WHERE id = ? AND status = 'draft'", [updatedMsg, draft.id]);
-
     // Durable Object serializes all members and debounces preview creation.
     // Late members safely update the same preview instead of racing another send.
     if (!env.ALBUM_COORDINATOR) throw new Error("ALBUM_COORDINATOR binding is not configured.");
