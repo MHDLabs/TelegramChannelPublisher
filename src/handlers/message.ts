@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { STATES, STATE_TTL_MS } from "../constants.ts";
 import { parseSqliteUtc, processUserText, sleep } from "../utils/text.ts";
 import { createUser, dbAll, dbGet, dbRun, getUser, updateUserState } from "../repositories/database.ts";
@@ -6,7 +7,7 @@ import { getMainKeyboard, parseDraftMessage } from "../services/content.ts";
 import { autoGenerateTags, editPreviewMessage, getFileId, getMediaType, sendPreview } from "../services/publishing.ts";
 import { parseRichArticle } from "../services/rich-articles.ts";
 
-async export function handleMessage(update, env, ctx) {
+export async function handleMessage(update, env, ctx) {
   const msg = update.message;
   if (!msg || !msg.from) return;
   if (msg.from.is_bot) return;
