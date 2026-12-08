@@ -48,20 +48,20 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_WORKER_NAME: ${{ vars.CLOUDFLARE_WORKER_NAME }}
-          CLOUDFLARE_D1_DATABASE_NAME: ${{ vars.CLOUDFLARE_D1_DATABASE_NAME }}
-          CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
+          CLOUDFLARE_WORKER_NAME: ${{ secrets.CLOUDFLARE_WORKER_NAME }}
+          CLOUDFLARE_D1_DATABASE_NAME: ${{ secrets.CLOUDFLARE_D1_DATABASE_NAME }}
+          CLOUDFLARE_D1_DATABASE_ID: ${{ secrets.CLOUDFLARE_D1_DATABASE_ID }}
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN secret"; exit 1; }
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID secret"; exit 1; }
-          test -n "$CLOUDFLARE_WORKER_NAME" || { echo "::error::Missing CLOUDFLARE_WORKER_NAME variable"; exit 1; }
-          test -n "$CLOUDFLARE_D1_DATABASE_NAME" || { echo "::error::Missing CLOUDFLARE_D1_DATABASE_NAME variable"; exit 1; }
-          test -n "$CLOUDFLARE_D1_DATABASE_ID" || { echo "::error::Missing CLOUDFLARE_D1_DATABASE_ID variable"; exit 1; }
+          test -n "$CLOUDFLARE_WORKER_NAME" || { echo "::error::Missing CLOUDFLARE_WORKER_NAME secret"; exit 1; }
+          test -n "$CLOUDFLARE_D1_DATABASE_NAME" || { echo "::error::Missing CLOUDFLARE_D1_DATABASE_NAME secret"; exit 1; }
+          test -n "$CLOUDFLARE_D1_DATABASE_ID" || { echo "::error::Missing CLOUDFLARE_D1_DATABASE_ID secret"; exit 1; }
       - name: Render config for exact existing Worker
         env:
-          CLOUDFLARE_WORKER_NAME: ${{ vars.CLOUDFLARE_WORKER_NAME }}
-          CLOUDFLARE_D1_DATABASE_NAME: ${{ vars.CLOUDFLARE_D1_DATABASE_NAME }}
-          CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
+          CLOUDFLARE_WORKER_NAME: ${{ secrets.CLOUDFLARE_WORKER_NAME }}
+          CLOUDFLARE_D1_DATABASE_NAME: ${{ secrets.CLOUDFLARE_D1_DATABASE_NAME }}
+          CLOUDFLARE_D1_DATABASE_ID: ${{ secrets.CLOUDFLARE_D1_DATABASE_ID }}
         run: npm run config:render
       - name: Re-run checks before deployment
         run: npm run check
