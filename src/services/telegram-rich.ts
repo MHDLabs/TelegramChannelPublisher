@@ -70,7 +70,7 @@ function mediaInput(type, source, hasSpoiler = false) {
     : (typeof (source && source.file_id) === "string" ? source.file_id : null);
   if (!fileId) throw new Error("رسانه Rich فاقد file_id معتبر است.");
 
-  const result = { type, media: fileId };
+  const result: Record<string, any> = { type, media: fileId };
   if (hasSpoiler && ["photo", "video", "animation"].includes(type)) result.has_spoiler = true;
 
   if (["video", "animation"].includes(type)) {
