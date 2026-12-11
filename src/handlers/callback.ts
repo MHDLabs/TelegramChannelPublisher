@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { STATES } from "../constants.ts";
+import { isGlobalCallbackAction } from "../utils/callback-actions.ts";
 import { cleanTextForHashtags, getMainKeyboard, generateHashtags } from "../services/content.ts";
 import { createUser, dbGet, dbRun, getUser, updateUserState } from "../repositories/database.ts";
 import { answerCallbackQuery, sendMessage, tgRequest } from "../telegram/client.ts";
@@ -66,7 +67,7 @@ export async function handleCallback(update, env) {
     return;
   }
 
-  const isGlobalAction = action.startsWith("g");
+  const isGlobalAction = isGlobalCallbackAction(action);
   if (isGlobalAction && role !== "owner") {
     await answerCallbackQuery(cb.id, "❌ غیرمجاز.", env);
     return;
